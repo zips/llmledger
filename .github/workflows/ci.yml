@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet run --project tests/LlmLedger.Tests -c Release
+      - name: Report on the sample ledger
+        run: dotnet run --project src/LlmLedger -c Release -- report examples/sample.jsonl --by tag
+
+  single-file:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Publish the trimmed single file, as releases do
+        run: dotnet publish src/LlmLedger -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -p:PublishTrimmed=true -p:TreatWarningsAsErrors=false -p:DebugType=none -o out
+      - name: Run it
+        run: |
+          ls -l out
+          out/llmledger --version
+          out/llmledger prices | head -5
+          out/llmledger report examples/sample.jsonl
+          out/llmledger serve --port 4040 --log ledger.jsonl &
+          sleep 2
+          curl -sf http://127.0.0.1:4040/llmledger/health
